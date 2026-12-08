@@ -1,9 +1,11 @@
 <?php
+
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Barang;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class BarangController extends Controller
 {
@@ -15,7 +17,7 @@ class BarangController extends Controller
         ]);
     }
 
-    // Menyimpan barang baru
+    // Menyimpan barang baru beserta gambar
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -23,13 +25,24 @@ class BarangController extends Controller
             'nama' => 'required|string|max:150',
             'harga' => 'required|numeric|min:0',
             'stok' => 'required|integer|min:0',
+            'file' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:10240',
         ]);
+
+        if ($request->hasFile('file')) {
+            $validated['file_path'] = $request->file('file')
+                ->store('barang', 'public');
+        }
+
+        unset($validated['file']);
 
         $barang = Barang::create($validated);
 
         return response()->json([
             'message' => 'Barang berhasil ditambahkan',
-            'data' => $barang->load('kategori')
+            'data' => $barang->load('kategori'),
+            'file_url' => $barang->file_path
+                ? asset('storage/' . $barang->file_path)
+                : null
         ], 201);
     }
 
@@ -39,11 +52,14 @@ class BarangController extends Controller
         $barang = Barang::with('kategori')->findOrFail($id);
 
         return response()->json([
-            'data' => $barang
+            'data' => $barang,
+            'file_url' => $barang->file_path
+                ? asset('storage/' . $barang->file_path)
+                : null
         ]);
     }
 
-    // Mengubah barang
+    // Mengubah barang beserta gambar
     public function update(Request $request, string $id)
     {
         $barang = Barang::findOrFail($id);
@@ -53,20 +69,40 @@ class BarangController extends Controller
             'nama' => 'sometimes|required|string|max:150',
             'harga' => 'sometimes|required|numeric|min:0',
             'stok' => 'sometimes|required|integer|min:0',
+            'file' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:10240',
         ]);
+
+        if ($request->hasFile('file')) {
+            if ($barang->file_path) {
+                Storage::disk('public')->delete($barang->file_path);
+            }
+
+            $validated['file_path'] = $request->file('file')
+                ->store('barang', 'public');
+        }
+
+        unset($validated['file']);
 
         $barang->update($validated);
 
         return response()->json([
             'message' => 'Barang berhasil diperbarui',
-            'data' => $barang->load('kategori')
+            'data' => $barang->load('kategori'),
+            'file_url' => $barang->file_path
+                ? asset('storage/' . $barang->file_path)
+                : null
         ]);
     }
 
-    // Menghapus barang
+    // Menghapus barang beserta gambar
     public function destroy(string $id)
     {
         $barang = Barang::findOrFail($id);
+
+        if ($barang->file_path) {
+            Storage::disk('public')->delete($barang->file_path);
+        }
+
         $barang->delete();
 
         return response()->json([
