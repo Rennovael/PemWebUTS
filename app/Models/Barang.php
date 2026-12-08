@@ -18,6 +18,7 @@ class Barang extends Model
         'nama',
         'harga',
         'stok',
+        'file_path',
     ];
 
     public function kategori(): BelongsTo
